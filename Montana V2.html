@@ -1,0 +1,803 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Monitoring Tanaman — Final (Auto-download & upload ke Sheety)</title>
+
+<!-- Libraries -->
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/FileSaver.js/2.0.5/FileSaver.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs/dist/exceljs.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.25/jspdf.plugin.autotable.min.js"></script>
+
+<style>
+  :root { --accent:#2563eb; --muted:#6b7280; --danger:#ef4444; }
+  html,body{height:100%;margin:0;padding:0;font-family:Inter,Arial,Helvetica,sans-serif;background:#f3f4f6;color:#0f172a}
+  .page{max-width:1200px;margin:18px auto;padding:12px}
+  .header{text-align:center;margin-bottom:12px}
+  h1{margin:0;font-size:1.25rem}
+  .grid{display:grid;grid-template-columns:1fr 420px;gap:14px;align-items:start}
+  @media (max-width:1000px){.grid{grid-template-columns:1fr}}
+  .card{background:#fff;border-radius:12px;padding:12px;box-shadow:0 4px 18px rgba(2,6,23,0.06)}
+  label{font-weight:600;margin-bottom:6px;display:block}
+  input[type="text"],input[type="number"],select,button{width:100%;padding:10px;border:1px solid #e6e9ef;border-radius:8px;box-sizing:border-box}
+  button{background:var(--accent);color:#fff;border:none;cursor:pointer;font-weight:600}
+  .btn-secondary{background:#6b7280}
+  .btn-danger{background:var(--danger)}
+  .small{font-size:13px;color:var(--muted);margin-top:6px}
+  .camera-wrapper{position:relative;width:100%;height:60vh;border-radius:10px;overflow:hidden;background:#000}
+  #video{width:100%;height:100%;object-fit:cover;display:block;background:#000}
+  #btnCapture{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);width:72px;height:72px;border-radius:50%;background:#fff;border:2px solid rgba(0,0,0,0.12);cursor:pointer;box-shadow:0 8px 20px rgba(2,6,23,0.18)}
+  .overlay-box{position:absolute;right:12px;bottom:12px;background:rgba(0,0,0,0.55);color:#fff;padding:8px 10px;border-radius:8px;font-size:13px;max-width:42%;backdrop-filter:blur(4px)}
+  .overlay-box b{font-size:13px;display:block;margin-bottom:4px}
+  .review-foto{display:grid;grid-template-columns:repeat(auto-fit,minmax(80px,1fr));gap:8px;margin-top:12px}
+  .review-foto img{width:100%;height:80px;object-fit:cover;border-radius:6px;border:1px solid #e6e9ef}
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  table thead th{background:#f8fafc;padding:8px;border:1px solid #e6e9ef;text-align:left}
+  table tbody td{padding:8px;border:1px solid #eef2f6;vertical-align:top}
+  .download-links{display:flex;flex-direction:column;gap:8px}
+  .download-links a{padding:10px;text-align:center;background:var(--accent);color:#fff;text-decoration:none;border-radius:8px}
+  .foot{margin-top:10px;font-size:12px;color:var(--muted)}
+</style>
+</head>
+<body>
+  <div class="page">
+    <div class="header">
+      <h1>Monitoring Tanaman Reklamasi — Final</h1>
+      <div class="small">Ambil foto → otomatis di-download → otomatis di-upload (Sheety) → simpan lokal → auto ZIP tiap 8 foto</div>
+    </div>
+
+    <div class="grid">
+      <!-- kiri -->
+      <div class="card">
+        <div style="display:flex;flex-direction:column;gap:10px">
+          <div>
+            <label for="cameraSelect">Pilih Kamera</label>
+            <div style="display:flex;gap:8px;align-items:center">
+              <select id="cameraSelect"></select>
+              <button id="switchBtn" class="btn-secondary" type="button">Ganti Kamera</button>
+            </div>
+            <div id="cameraError" class="small" style="color:#b91c1c;display:none"></div>
+          </div>
+
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <div><label for="tinggi">Tinggi Tanaman (cm)</label><input id="tinggi" type="number" placeholder="Contoh: 120"></div>
+            <div><label for="tahun">Tahun Tanam</label><input id="tahun" type="number" placeholder="2025"></div>
+          </div>
+
+          <div>
+            <label for="lokasi">Lokasi</label>
+            <input id="lokasi" type="text" placeholder="lat,lon">
+            <div style="display:flex;gap:8px;margin-top:8px">
+              <button id="btnGPS" class="btn-secondary" type="button">Ambil Koordinat GPS</button>
+              <div id="gpsInfo" class="small" style="align-self:center;margin-left:6px">Belum ada data GPS</div>
+            </div>
+          </div>
+
+          <div><label for="jenis">Jenis Tanaman</label><input id="jenis" type="text" placeholder="Mis: Akasia"></div>
+
+          <div>
+            <label for="kesehatanTanaman">Kesehatan Tanaman</label>
+            <select id="kesehatanTanaman">
+              <option value="Sehat">Sehat</option>
+              <option value="Merana">Merana</option>
+              <option value="Mati">Mati</option>
+            </select>
+          </div>
+
+          <div id="meranaButtonContainer" style="display:none"><button id="gotoSite" class="btn-secondary" type="button">Buka Form Merana</button></div>
+
+          <div><label for="tim">Tim Pekerja</label><input id="tim" type="text" placeholder="Nama tim/anggota"></div>
+
+          <!-- CAMERA -->
+          <div class="camera-wrapper">
+            <video id="video" autoplay playsinline></video>
+            <button id="btnCapture" title="Ambil Foto"></button>
+
+            <div class="overlay-box" id="overlayBox">
+              <b>Ringkasan</b>
+              <div id="ovLokasi">Lokasi: -</div>
+              <div id="ovTinggi">Tinggi: -</div>
+              <div id="ovJenis">Jenis: -</div>
+              <div id="ovTim">Tim: -</div>
+              <div id="ovCount" style="margin-top:6px;font-size:12px">Foto tersimpan: 0</div>
+            </div>
+          </div>
+
+          <canvas id="canvas" style="display:none;"></canvas>
+          <audio id="shutterSound" src="https://www.soundjay.com/mechanical/camera-shutter-click-03.mp3" preload="auto"></audio>
+
+          <div>
+            <label>Preview Foto Terakhir</label>
+            <div id="reviewFoto" class="review-foto"></div>
+          </div>
+
+          <div style="display:flex;gap:8px;margin-top:6px">
+            <input id="sheetyUrl" type="text" placeholder="Sheety URL (opsional)" style="flex:1">
+            <input id="sheetyToken" type="text" placeholder="Token (opsional)" style="flex:1">
+          </div>
+
+          <div style="display:flex;gap:8px">
+            <button id="kirimBtn">Kirim (text) ke Sheety</button>
+            <button id="clearFormBtn" class="btn-secondary">Kosongkan Form</button>
+            <button id="clearAllLocalBtn" class="btn-danger">Hapus Semua Lokal</button>
+          </div>
+
+          <div id="status" class="small">Status: siap</div>
+        </div>
+
+        <div style="margin-top:12px">
+          <label>Daftar Entri Lokal</label>
+          <table id="dataTable" border="1" style="width:100%; margin-top:8px; border-collapse: collapse;">
+            <thead>
+              <tr>
+                <th>No</th><th>Tinggi</th><th>Lokasi</th><th>Tahun</th><th>Jenis</th><th>Tim</th><th>Tanggal</th><th>Kesehatan</th><th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+
+          <div style="margin-top:10px; display:flex; gap:8px; align-items:center;">
+            <button id="prevBtn" class="btn-secondary">Sebelumnya</button>
+            <span id="pageInfo"></span>
+            <button id="nextBtn" class="btn-secondary">Berikutnya</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- kanan -->
+      <div style="display:flex;flex-direction:column;gap:12px">
+        <div class="card">
+          <h3 style="margin-top:0">Export & Download</h3>
+          <div class="download-links">
+            <a href="#" id="dlExcel">Download Excel (with images)</a>
+            <a href="#" id="dlPDF">Download PDF</a>
+            <a href="#" id="dlKMZ">Download KMZ</a>
+            <a href="#" id="dlZIP">Download ZIP (batch)</a>
+            <a href="#" id="dlCSV">Download CSV</a>
+            <a href="#" id="sendWA">Kirim Ringkasan ke WhatsApp</a>
+            <a href="#" id="resetBtn" style="background:#ef4444">Reset Data</a>
+          </div>
+        </div>
+
+        <div class="card">
+          <h4 style="margin:0 0 6px 0">Informasi</h4>
+          <div class="small">Setiap 8 foto terakhir akan otomatis di-download sebagai batch ZIP (foto + CSV + KML).</div>
+          <div style="margin-top:10px">
+            <label>Jumlah Entri Lokal</label>
+            <div id="entriesCount" class="small">0</div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="foot card">Note: Untuk akses kamera & GPS yang stabil, jalankan lewat HTTPS atau localhost.</div>
+  </div>
+
+<script>
+/* ================= STATE & DOM ================= */
+let data = JSON.parse(localStorage.getItem('monitoringData') || '[]');
+let currentStream = null;
+let currentDeviceId = null;
+let lastGPS = { koordinat: "0,0", akurasi: "Tidak tersedia" };
+let currentPage = 1;
+const itemsPerPage = 10;
+
+// DOM refs
+const cameraSelect = document.getElementById('cameraSelect');
+const switchBtn = document.getElementById('switchBtn');
+const video = document.getElementById('video');
+const btnCapture = document.getElementById('btnCapture');
+const canvas = document.getElementById('canvas');
+const shutterSound = document.getElementById('shutterSound');
+const reviewFoto = document.getElementById('reviewFoto');
+const btnGPS = document.getElementById('btnGPS');
+const gpsInfo = document.getElementById('gpsInfo');
+const statusText = document.getElementById('status');
+const entriesCount = document.getElementById('entriesCount');
+
+const tinggiInput = document.getElementById('tinggi');
+const tahunInput = document.getElementById('tahun');
+const lokasiInput = document.getElementById('lokasi');
+const jenisInput = document.getElementById('jenis');
+const timInput = document.getElementById('tim');
+const kesehatanSelect = document.getElementById('kesehatanTanaman');
+const meranaButtonContainer = document.getElementById('meranaButtonContainer');
+const gotoSiteBtn = document.getElementById('gotoSite');
+
+const overlayBox = document.getElementById('overlayBox');
+const ovLokasi = document.getElementById('ovLokasi');
+const ovTinggi = document.getElementById('ovTinggi');
+const ovJenis = document.getElementById('ovJenis');
+const ovTim = document.getElementById('ovTim');
+const ovCount = document.getElementById('ovCount');
+
+const dataTableBody = document.querySelector('#dataTable tbody');
+const pageInfo = document.getElementById('pageInfo');
+
+const sheetyUrlInput = document.getElementById('sheetyUrl');
+const sheetyTokenInput = document.getElementById('sheetyToken');
+const kirimBtn = document.getElementById('kirimBtn');
+const clearFormBtn = document.getElementById('clearFormBtn');
+const clearAllLocalBtn = document.getElementById('clearAllLocalBtn');
+
+const dlExcel = document.getElementById('dlExcel');
+const dlPDF = document.getElementById('dlPDF');
+const dlKMZ = document.getElementById('dlKMZ');
+const dlZIP = document.getElementById('dlZIP');
+const dlCSV = document.getElementById('dlCSV');
+const sendWA = document.getElementById('sendWA');
+const resetBtn = document.getElementById('resetBtn');
+
+const linkMerana = "https://ebastari.github.io/Kesehatan-Daun-AI/Kesehatan%20Daun%20AI";
+
+/* ================= INIT ================= */
+loadData();
+listCameras();
+updateTabel();
+renderReview();
+updateOverlay();
+updateEntriesCount();
+
+if (location.protocol !== 'https:' && location.hostname !== 'localhost') {
+  console.warn('Untuk akses kamera & GPS yang stabil, jalankan lewat HTTPS atau localhost.');
+}
+
+/* ================= CAMERA ================= */
+async function listCameras() {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  try {
+    const devices = await navigator.mediaDevices.enumerateDevices();
+    const videoDevices = devices.filter(d => d.kind === 'videoinput');
+    cameraSelect.innerHTML = '';
+    videoDevices.forEach((d, idx) => {
+      const opt = document.createElement('option');
+      opt.value = d.deviceId;
+      opt.text = d.label || `Kamera ${idx+1}`;
+      cameraSelect.appendChild(opt);
+    });
+    if (videoDevices.length) {
+      const toStart = currentDeviceId || videoDevices[0].deviceId;
+      startCamera(toStart);
+    }
+  } catch (err) {
+    console.error('listCameras error', err);
+    document.getElementById('cameraError').style.display = 'block';
+    document.getElementById('cameraError').textContent = 'Gagal memuat kamera: ' + (err.message || err);
+  }
+}
+
+async function startCamera(deviceId) {
+  if (currentStream) currentStream.getTracks().forEach(t => t.stop());
+  try {
+    const constraints = deviceId ? { video: { deviceId: { exact: deviceId } } } : { video: { facingMode: { ideal: 'environment' } } };
+    const s = await navigator.mediaDevices.getUserMedia(constraints);
+    video.srcObject = s;
+    currentStream = s;
+    currentDeviceId = deviceId || null;
+    try { if (cameraSelect) cameraSelect.value = currentDeviceId; } catch(e){}
+  } catch (err) {
+    console.error('startCamera error', err);
+    alert('Gagal mengakses kamera: ' + (err.message || err));
+  }
+}
+
+switchBtn.addEventListener('click', () => {
+  const sel = cameraSelect.value;
+  if (sel) startCamera(sel); else startCamera(null);
+});
+cameraSelect.addEventListener('change', () => { const d = cameraSelect.value; if (d) startCamera(d); });
+
+/* ================= GPS ================= */
+btnGPS.addEventListener('click', ambilGPS);
+function ambilGPS() {
+  gpsInfo.textContent = "Mengambil lokasi...";
+  if (navigator.geolocation) {
+    navigator.geolocation.getCurrentPosition(pos => {
+      const lat = pos.coords.latitude.toFixed(6);
+      const lon = pos.coords.longitude.toFixed(6);
+      const acc = pos.coords.accuracy.toFixed(2);
+      lastGPS = { koordinat: `${lat},${lon}`, akurasi: acc };
+      gpsInfo.textContent = `Koordinat: ${lat},${lon} (±${acc} m)`;
+      lokasiInput.value = `${lat},${lon}`;
+      updateOverlay();
+    }, err => {
+      console.error('GPS error', err);
+      gpsInfo.textContent = "Gagal mengambil GPS";
+    }, { enableHighAccuracy: true, timeout: 12000 });
+  } else {
+    gpsInfo.textContent = "Geolocation tidak didukung";
+  }
+}
+
+/* ================= OVERLAY ================= */
+function updateOverlay() {
+  ovLokasi.textContent = 'Lokasi: ' + (lokasiInput.value || '-');
+  ovTinggi.textContent = 'Tinggi: ' + (tinggiInput.value || '-');
+  ovJenis.textContent = 'Jenis: ' + (jenisInput.value || '-');
+  ovTim.textContent = 'Tim: ' + (timInput.value || '-');
+  ovCount.textContent = 'Foto tersimpan: ' + data.filter(d => d.foto).length;
+}
+[lokasiInput, tinggiInput, jenisInput, timInput].forEach(el => el.addEventListener('input', updateOverlay));
+kesehatanSelect.addEventListener('change', function(){ if (this.value === 'Merana') meranaButtonContainer.style.display = 'block'; else meranaButtonContainer.style.display = 'none';});
+gotoSiteBtn.addEventListener('click', ()=>window.open(linkMerana,'_blank'));
+
+/* ================= CAPTURE: download single + upload to Sheety + save local ================= */
+btnCapture.addEventListener('click', async function captureHandler(e) {
+  try { shutterSound.play().catch(()=>{}); } catch(e){}
+  const tinggi = (tinggiInput.value || '').toString();
+  const lokasi = (lokasiInput.value || '').toString();
+  const tahun = (tahunInput.value || '').toString();
+  const jenis = (jenisInput.value || '').toString();
+  const tim = (timInput.value || '').toString();
+  const kesehatan = (kesehatanSelect.value || '').toString();
+  const tanggal = new Date().toLocaleString();
+
+  if (!video || !video.videoWidth) { alert('Video belum siap — tunggu sebentar lalu coba lagi.'); return; }
+
+  // canvas draw
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+  // overlay text watermark bottom-left
+  const margin = 12;
+  const lineHeight = Math.max(18, Math.round(canvas.height * 0.026));
+  ctx.font = `${lineHeight}px sans-serif`;
+  ctx.fillStyle = 'rgba(255,255,255,0.95)';
+  ctx.strokeStyle = 'rgba(0,0,0,0.6)';
+  ctx.lineWidth = Math.max(2, Math.round(lineHeight * 0.12));
+
+  const lines = [
+    `Lokasi: ${lokasi}`,
+    `Tinggi: ${tinggi} cm`,
+    `Jenis: ${jenis}`,
+    `Tim: ${tim}`,
+    `Koordinat: ${lastGPS.koordinat}`,
+    `Akurasi: ±${lastGPS.akurasi} m`,
+    `Tanggal: ${tanggal}`
+  ];
+
+  const totalHeight = lines.length * (lineHeight + 4);
+  const startY = canvas.height - margin - totalHeight + (lineHeight + 4);
+  lines.forEach((txt, idx) => {
+    const py = startY + idx * (lineHeight + 4);
+    try { ctx.strokeText(txt, margin, py); } catch(e){}
+    ctx.fillText(txt, margin, py);
+  });
+
+  // watermark top-right
+  const wmText = "PT ENERGI BATUBARA LESTARI";
+  ctx.font = `${Math.round(lineHeight * 0.7)}px sans-serif`;
+  ctx.fillStyle = 'rgba(255,255,255,0.75)';
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+  const wmWidth = ctx.measureText(wmText).width;
+  try { ctx.strokeText(wmText, canvas.width - margin - wmWidth, margin + 4); } catch(e){}
+  try { ctx.fillText(wmText, canvas.width - margin - wmWidth, margin + 4); } catch(e){}
+
+  // data URL
+  const dataUrl = canvas.toDataURL('image/png');
+
+  // --- 1) download single image immediately (triggered by this click) ---
+  try {
+    const blob = dataURLtoBlob(dataUrl);
+    const safeDate = safeFilename(new Date().toISOString());
+    saveAs(blob, `foto_${safeDate}.png`); // FileSaver triggered inside click context
+  } catch (err) {
+    console.warn('Gagal download foto otomatis:', err);
+  }
+
+  // --- 2) upload to Sheety (text-only fields + foto base64) ---
+  // prepare sheety url and token
+  const sheetyUrl = (sheetyUrlInput.value && sheetyUrlInput.value.trim()) ? sheetyUrlInput.value.trim() : 'https://api.sheety.co/ecf70bd684db7a654a0aa41957dff1a8/montanaApi/sheet1';
+  const token = sheetyTokenInput.value && sheetyTokenInput.value.trim() ? sheetyTokenInput.value.trim() : null;
+
+  // body - include foto base64 (dataUrl) and text fields
+  const payload = {
+    sheet1: {
+      tanggal, lokasi, tahun, jenis, tim, tinggi, kesehatan,
+      koordinat: lastGPS.koordinat, akurasi: lastGPS.akurasi,
+      foto: dataUrl // upload base64 string to sheet
+    }
+  };
+
+  // upload (async) - still initiated from click handler, so should be allowed
+  fetch(sheetyUrl, {
+    method: 'POST',
+    headers: Object.assign({'Content-Type':'application/json'}, token ? {'Authorization':'Bearer '+token} : {}),
+    body: JSON.stringify(payload)
+  })
+  .then(res => {
+    if (!res.ok) console.warn('Sheety response not ok', res.status);
+    return res.json().catch(()=>{});
+  })
+  .then(json => {
+    console.log('Sheety response:', json);
+    statusText.textContent = 'Foto & data terkirim ke Sheety (base64 disimpan kolom foto)';
+  })
+  .catch(err => {
+    console.warn('Gagal kirim ke Sheety', err);
+    statusText.textContent = 'Gagal kirim ke Sheety — data tetap disimpan lokal';
+  });
+
+  // --- 3) save locally (localStorage) ---
+  const entry = { tanggal, lokasi, tahun, jenis, tim, tinggi, kesehatan, koordinat: lastGPS.koordinat, akurasi: lastGPS.akurasi, foto: dataUrl };
+  data.push(entry);
+  saveData();
+  renderReview();
+  updateTabel();
+  updateEntriesCount();
+  updateOverlay();
+
+  // --- 4) if photos count reaches multiple of 8 -> batch ZIP and download ---
+  const photosCount = data.filter(d => d.foto).length;
+  if (photosCount > 0 && photosCount % 8 === 0) {
+    // schedule small delay to allow UI update, but this is still within click chain
+    setTimeout(() => { batchDownloadLatest8().catch(e => console.warn('batch zip err', e)); }, 100);
+  }
+});
+
+/* ================= render review ================= */
+function renderReview() {
+  reviewFoto.innerHTML = '';
+  const recent = data.slice(-8).reverse();
+  recent.forEach(d => {
+    const img = document.createElement('img');
+    img.src = d.foto || d.gambar || '';
+    reviewFoto.appendChild(img);
+  });
+}
+
+/* ================= storage helpers ================= */
+function saveData() { localStorage.setItem('monitoringData', JSON.stringify(data)); }
+function loadData() {
+  const raw = localStorage.getItem('monitoringData');
+  if (raw) {
+    try { data = JSON.parse(raw); } catch(e) { data = []; }
+  }
+}
+
+/* ================= table & pagination & edit ================= */
+function updateTabel() {
+  dataTableBody.innerHTML = '';
+  const totalPages = Math.max(1, Math.ceil(data.length / itemsPerPage));
+  if (currentPage > totalPages) currentPage = totalPages;
+  const start = (currentPage - 1) * itemsPerPage;
+  const pageItems = data.slice(start, start + itemsPerPage);
+  pageItems.forEach((item, idx) => {
+    const i = start + idx;
+    const tr = document.createElement('tr');
+    tr.dataset.index = i;
+    tr.innerHTML = `
+      <td>${i+1}</td>
+      <td class="td-tinggi">${escapeHtml(item.tinggi)}</td>
+      <td>${escapeHtml(item.lokasi)}</td>
+      <td>${escapeHtml(item.tahun)}</td>
+      <td>${escapeHtml(item.jenis)}</td>
+      <td>${escapeHtml(item.tim)}</td>
+      <td>${escapeHtml(item.tanggal)}</td>
+      <td class="td-kesehatan">${escapeHtml(item.kesehatan || '')}</td>
+      <td>
+        <button onclick="startEdit(this)">Edit</button>
+        <button onclick="deleteRow(${i})">Hapus</button>
+        <button onclick="downloadSingleImage(${i})">Download Foto</button>
+      </td>
+    `;
+    dataTableBody.appendChild(tr);
+  });
+  document.getElementById('pageInfo').textContent = `Halaman ${currentPage} / ${Math.max(1, Math.ceil(data.length / itemsPerPage))}`;
+}
+function renderTable() { updateTabel(); }
+
+window.startEdit = function(button) {
+  const tr = button.closest('tr');
+  const index = parseInt(tr.dataset.index);
+  const tinggiCell = tr.querySelector('.td-tinggi');
+  const kesehatanCell = tr.querySelector('.td-kesehatan');
+  tinggiCell.innerHTML = `<input type="number" value="${data[index].tinggi}" class="edit-tinggi">`;
+  kesehatanCell.innerHTML = `
+    <select class="edit-kesehatan">
+      <option value="Sehat" ${data[index].kesehatan === 'Sehat' ? 'selected' : ''}>Sehat</option>
+      <option value="Merana" ${data[index].kesehatan === 'Merana' ? 'selected' : ''}>Merana</option>
+      <option value="Mati" ${data[index].kesehatan === 'Mati' ? 'selected' : ''}>Mati</option>
+    </select>
+  `;
+  tr.querySelector('td:last-child').innerHTML = `<button onclick="saveEdit(${index})">Simpan</button> <button onclick="cancelEdit()">Batal</button>`;
+};
+window.saveEdit = function(index) {
+  const row = document.querySelector(`tr[data-index='${index}']`);
+  if (!row) return;
+  const newTinggi = row.querySelector('.edit-tinggi').value;
+  const newKesehatan = row.querySelector('.edit-kesehatan').value;
+  if (newTinggi === '' || isNaN(newTinggi) || Number(newTinggi) < 0) { alert('Masukkan tinggi yang valid!'); return; }
+  data[index].tinggi = newTinggi;
+  data[index].kesehatan = newKesehatan;
+  saveData();
+  updateTabel();
+};
+window.cancelEdit = function() { updateTabel(); };
+window.deleteRow = function(index) {
+  if (!confirm('Hapus data ini?')) return;
+  data.splice(index, 1);
+  saveData();
+  updateTabel();
+  renderReview();
+  updateEntriesCount();
+};
+document.getElementById('nextBtn').addEventListener('click', () => { const totalPages = Math.max(1, Math.ceil(data.length / itemsPerPage)); if (currentPage < totalPages) { currentPage++; updateTabel(); }});
+document.getElementById('prevBtn').addEventListener('click', () => { if (currentPage > 1) { currentPage--; updateTabel(); }});
+
+/* ================= download single image ================= */
+window.downloadSingleImage = function(index) {
+  const entry = data[index];
+  if (!entry || !entry.foto) { alert('Foto tidak ditemukan'); return; }
+  const blob = dataURLtoBlob(entry.foto);
+  saveAs(blob, `foto_${safeFilename(entry.tanggal)}.png`);
+};
+
+/* ================= helpers ================= */
+function escapeHtml(s){ if (s==null) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function escapeXml(s){ if (s==null) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;'); }
+function safeFilename(s){ return String(s || '').replace(/[^\w\-\.]/g, '_'); }
+function dataURLtoBlob(dataurl){
+  const arr = dataurl.split(',');
+  if (arr.length < 2) return new Blob();
+  const mime = (arr[0].match(/:(.*?);/)||[])[1] || 'image/png';
+  const bstr = atob(arr[1]);
+  let n = bstr.length;
+  const u8arr = new Uint8Array(n);
+  while(n--) u8arr[n] = bstr.charCodeAt(n);
+  return new Blob([u8arr], {type:mime});
+}
+function updateEntriesCount(){ entriesCount.textContent = data.length + ' entri'; }
+
+/* ================= BATCH ZIP for last 8 photos ================= */
+async function batchDownloadLatest8() {
+  const withPhotos = data.filter(d => d.foto);
+  if (!withPhotos.length) return;
+  const recent = withPhotos.slice(-8);
+  if (!recent.length) return;
+
+  const zip = new JSZip();
+  const now = new Date();
+  const pad = n => String(n).padStart(2,'0');
+  const ts = `${now.getFullYear()}${pad(now.getMonth()+1)}${pad(now.getDate())}_${pad(now.getHours())}${pad(now.getMinutes())}${pad(now.getSeconds())}`;
+
+  // add images
+  recent.forEach((d,i) => {
+    try {
+      const base64 = (d.foto || '').split(',')[1] || '';
+      if (base64) zip.file(`foto_${i+1}.png`, base64, { base64: true });
+    } catch(e) { console.warn('zip add image err', e); }
+  });
+
+  // csv
+  const csvHeader = "No,Tanggal,Tinggi,Lokasi,Tahun,Jenis,Tim,Kesehatan,Koordinat,Akurasi\n";
+  const csvBody = recent.map((d,i) => `${i+1},"${d.tanggal}",${d.tinggi},"${d.lokasi}",${d.tahun},"${d.jenis}","${d.tim}","${d.kesehatan}","${d.koordinat}",${d.akurasi}`).join('\n');
+  zip.file(`batch_${ts}.csv`, csvHeader + csvBody);
+
+  // kml
+  const kmlHeader = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n<Document>\n`;
+  const kmlBody = recent.map((d,i) => {
+    const coords = (d.koordinat || '0,0').split(',').map(s => s.trim());
+    const coordStr = (coords.length === 2) ? `${coords[1]},${coords[0]},0` : '0,0,0';
+    return `<Placemark><name>${escapeXml(d.jenis || 'Tanaman')}</name><description>${escapeXml(d.lokasi || '')}</description><Point><coordinates>${coordStr}</coordinates></Point></Placemark>\n`;
+  }).join('');
+  const kmlFooter = `</Document>\n</kml>`;
+  zip.file(`batch_${ts}.kml`, kmlHeader + kmlBody + kmlFooter);
+
+  try {
+    const blob = await zip.generateAsync({ type: 'blob' });
+    saveAs(blob, `batch_${ts}.zip`);
+    statusText.textContent = `Batch ZIP otomatis dibuat (${recent.length} foto)`;
+  } catch (e) {
+    console.error('generate zip err', e);
+    statusText.textContent = 'Gagal membuat ZIP otomatis';
+  }
+}
+
+/* ================= EXPORTS (Excel/PDF/CSV/KMZ/ZIP) ================= */
+dlExcel.addEventListener('click', async (ev) => {
+  ev.preventDefault();
+  if (!data.length) { alert('Tidak ada data.'); return; }
+  try {
+    const workbook = new ExcelJS.Workbook();
+    const sheet = workbook.addWorksheet('Monitoring');
+    sheet.columns = [
+      {header:'No', key:'no', width:6},
+      {header:'Tanggal', key:'tanggal', width:20},
+      {header:'Tinggi (cm)', key:'tinggi', width:12},
+      {header:'Lokasi', key:'lokasi', width:24},
+      {header:'Tahun', key:'tahun', width:10},
+      {header:'Jenis', key:'jenis', width:14},
+      {header:'Tim', key:'tim', width:14},
+      {header:'Kesehatan', key:'kesehatan', width:12},
+      {header:'Koordinat', key:'koordinat', width:18},
+      {header:'Akurasi(m)', key:'akurasi', width:12}
+    ];
+    for (let i=0;i<data.length;i++){
+      const d = data[i];
+      const row = sheet.addRow({ no:i+1, tanggal:d.tanggal, tinggi:d.tinggi, lokasi:d.lokasi, tahun:d.tahun, jenis:d.jenis, tim:d.tim, kesehatan:d.kesehatan, koordinat:d.koordinat, akurasi:d.akurasi });
+      try {
+        const base64 = (d.foto||'').split(',')[1];
+        if (base64) {
+          const imageId = workbook.addImage({ base64: base64, extension: 'png' });
+          sheet.addImage(imageId, { tl: { col: 10, row: row.number - 1 }, ext: { width: 120, height: 80 } });
+        }
+      } catch(e) { console.warn('excel image err', e); }
+    }
+    const buffer = await workbook.xlsx.writeBuffer();
+    saveAs(new Blob([buffer]), 'monitoring_tanaman.xlsx');
+  } catch(e) { console.error('excel err', e); alert('Gagal generate Excel'); }
+});
+
+dlPDF.addEventListener('click', (ev) => {
+  ev.preventDefault();
+  if (!data.length) { alert('Tidak ada data.'); return; }
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation:'landscape' });
+  doc.setFontSize(16);
+  doc.text('Laporan Monitoring Tanaman', 14, 14);
+  const rows = data.map((d,i)=>[i+1,d.tinggi,d.lokasi,d.tahun,d.jenis,d.tim,d.tanggal,'']);
+  doc.autoTable({
+    head:[['No','Tinggi (cm)','Lokasi','Tahun','Jenis','Tim','Tanggal','Gambar']],
+    body: rows,
+    startY:24,
+    styles:{fontSize:9,cellPadding:2},
+    didDrawCell: function(dataCell){
+      if (dataCell.section==='body' && dataCell.column.index===7){
+        const rowIdx = dataCell.row.index;
+        const imgData = data[rowIdx].foto;
+        if (imgData){
+          const cellWidth = dataCell.cell.width;
+          const cellHeight = dataCell.cell.height;
+          const imgSize = Math.min(cellWidth, cellHeight);
+          const xOffset = dataCell.cell.x + (cellWidth - imgSize)/2;
+          const yOffset = dataCell.cell.y + (cellHeight - imgSize)/2;
+          try { doc.addImage(imgData, 'PNG', xOffset, yOffset, imgSize, imgSize); } catch(e) { console.warn('pdf addImage err', e); }
+        }
+      }
+    }
+  });
+  const fdate = safeFilename(data[0] ? data[0].tanggal.split(' ')[0] : new Date().toISOString().split('T')[0]);
+  doc.save(`monitoring_tanaman_${fdate}.pdf`);
+});
+
+dlCSV.addEventListener('click', (ev) => {
+  ev.preventDefault();
+  if (!data.length) { alert('Tidak ada data.'); return; }
+  const cols = ['Tanggal','Tinggi','Lokasi','Tahun','Jenis','Tim','Kesehatan','Koordinat','Akurasi'];
+  let csv = cols.join(',') + '\n';
+  data.forEach(d => {
+    const row = [d.tanggal, d.tinggi, `"${d.lokasi}"`, d.tahun, `"${d.jenis}"`, `"${d.tim}"`, d.kesehatan, `"${d.koordinat}"`, d.akurasi];
+    csv += row.join(',') + '\n';
+  });
+  saveAs(new Blob([csv], {type:'text/csv;charset=utf-8;'}), 'monitoring_tanaman.csv');
+});
+
+dlZIP.addEventListener('click', async (ev) => {
+  ev.preventDefault();
+  if (!data.length) { alert('Tidak ada data.'); return; }
+  const zip = new JSZip();
+  let csv = "No,Tanggal,Tinggi,Lokasi,Tahun,Jenis,Tim,Kesehatan,Koordinat,Akurasi\n";
+  data.forEach((d,i) => {
+    csv += `${i+1},"${d.tanggal}",${d.tinggi},"${d.lokasi}",${d.tahun},"${d.jenis}","${d.tim}","${d.kesehatan}","${d.koordinat}",${d.akurasi}\n`;
+    try { const base64 = (d.foto||'').split(',')[1] || ''; if (base64) zip.file(`gambar_${i+1}.png`, base64, { base64:true }); } catch(e){}
+  });
+  zip.file('data.csv', csv);
+  const blob = await zip.generateAsync({ type:'blob' });
+  saveAs(blob, 'monitoring_all_images.zip');
+});
+
+dlKMZ.addEventListener('click', async (ev) => {
+  ev.preventDefault();
+  if (!data.length) { alert('Tidak ada data.'); return; }
+  let kml = `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2">\n<Document>\n`;
+  data.forEach((d,i) => {
+    const [lat,lon] = (d.koordinat || '0,0').split(',').map(s=>s.trim());
+    const coords = (lat && lon) ? `${lon},${lat},0` : '0,0,0';
+    kml += `<Placemark>\n<name>${escapeXml(d.lokasi||'Lokasi')}</name>\n<description><![CDATA[<img src="files/gambar_${i+1}.png" width="300"/><br/>${escapeXml(d.jenis||'')}</p>]]></description>\n<Point><coordinates>${coords}</coordinates></Point>\n</Placemark>\n`;
+  });
+  kml += `</Document>\n</kml>`;
+  const zip = new JSZip();
+  zip.file('doc.kml', kml);
+  data.forEach((d,i) => { try { const base64 = (d.foto||'').split(',')[1] || ''; if (base64) zip.file(`files/gambar_${i+1}.png`, base64, { base64:true }); } catch(e){} });
+  const blob = await zip.generateAsync({ type:'blob' });
+  saveAs(blob, 'monitoring.kmz');
+});
+
+/* ================= Whatsapp & Reset ================= */
+sendWA.addEventListener('click', (ev) => {
+  ev.preventDefault();
+  if (!data.length) { alert('Tidak ada data.'); return; }
+  const wa = '6281122220044';
+  let msg = 'Monitoring Tanaman\n';
+  data.forEach((d,i) => { msg += `${i+1}. ${d.tanggal} - ${d.lokasi} (${d.jenis}) Tinggi: ${d.tinggi} cm\n`; });
+  const encoded = encodeURIComponent(msg);
+  const url = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) ? `https://wa.me/${wa}?text=${encoded}` : `https://web.whatsapp.com/send?phone=${wa}&text=${encoded}`;
+  window.open(url, '_blank');
+});
+resetBtn.addEventListener('click', (ev) => { ev.preventDefault(); if (confirm('Hapus semua data?')){ data=[]; saveData(); updateTabel(); renderReview(); updateEntriesCount(); }});
+clearAllLocalBtn.addEventListener('click', ()=>{ if (confirm('Hapus semua data lokal?')){ data=[]; saveData(); updateTabel(); renderReview(); updateEntriesCount(); }});
+document.getElementById('resetBtn').addEventListener('click', (ev) => { ev.preventDefault(); if (confirm('Hapus semua data?')){ data=[]; saveData(); updateTabel(); renderReview(); updateEntriesCount(); }});
+
+/* ================= Kirim text-only ke Sheety (manual button) ================= */
+kirimBtn.addEventListener('click', () => {
+  const sheetyUrl = sheetyUrlInput.value.trim();
+  const token = sheetyTokenInput.value.trim();
+  const lokasi = lokasiInput.value.trim();
+  const tinggi = tinggiInput.value.trim();
+  const tahun = tahunInput.value.trim();
+  const jenis = jenisInput.value.trim();
+  const tim = timInput.value.trim();
+  const kesehatan = kesehatanSelect.value;
+
+  if (!sheetyUrl) { alert('Masukkan Sheety URL dulu'); return; }
+  if (!lokasi) { alert('Lokasi kosong — isi atau ambil GPS'); return; }
+
+  const payload = { sheet1: {
+    tanggal: new Date().toLocaleString(),
+    lokasi, tahun, jenis, tim, tinggi, kesehatan, koordinat: lastGPS.koordinat, akurasi: lastGPS.akurasi
+  }};
+
+  statusText.textContent = 'Mengirim...';
+  fetch(sheetyUrl, {
+    method:'POST',
+    headers: Object.assign({'Content-Type':'application/json'}, token ? {'Authorization':'Bearer '+token} : {}),
+    body: JSON.stringify(payload)
+  })
+  .then(res => { if (!res.ok) throw new Error(res.status + ' ' + res.statusText); return res.json().catch(()=>{}); })
+  .then(json => {
+    statusText.textContent = 'Terkirim ✓';
+    alert('Data (text) berhasil dikirim ke Sheety.');
+    data.push(Object.assign({}, payload.sheet1));
+    saveData();
+    updateTabel();
+    updateEntriesCount();
+    renderReview();
+  })
+  .catch(err => {
+    statusText.textContent = 'Gagal kirim — disimpan lokal';
+    alert('Gagal kirim ke Sheety: ' + err.message + '\\nData disimpan lokal.');
+    data.push(Object.assign({}, payload.sheet1));
+    saveData();
+    updateTabel();
+    updateEntriesCount();
+    renderReview();
+  });
+});
+
+/* ================= util & finish ================= */
+function dataURLtoBlob(dataurl){
+  const arr = dataurl.split(',');
+  if (arr.length < 2) return new Blob();
+  const mime = (arr[0].match(/:(.*?);/)||[])[1] || 'image/png';
+  const bstr = atob(arr[1]);
+  let n = bstr.length;
+  const u8arr = new Uint8Array(n);
+  while(n--) u8arr[n] = bstr.charCodeAt(n);
+  return new Blob([u8arr], {type:mime});
+}
+function escapeHtml(s){ if (s==null) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
+function escapeXml(s){ if (s==null) return ''; return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&apos;'); }
+function safeFilename(s){ return String(s || '').replace(/[^\w\-\.]/g, '_'); }
+
+function updateEntriesCount(){ entriesCount.textContent = data.length + ' entri'; }
+
+function saveData(){ localStorage.setItem('monitoringData', JSON.stringify(data)); }
+function loadData(){ const raw = localStorage.getItem('monitoringData'); if (raw) { try { data = JSON.parse(raw); } catch(e) { data = []; } } }
+
+updateTabel();
+renderReview();
+updateEntriesCount();
+updateOverlay();
+
+/* small filler comments so file is long and easy to edit */
+/* 1 */ /* 2 */ /* 3 */ /* 4 */ /* 5 */ /* 6 */ /* 7 */ /* 8 */ /* 9 */ /* 10 */
+
+</script>
+</body>
+</html>
